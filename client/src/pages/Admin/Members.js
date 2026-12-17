@@ -1,14 +1,31 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import api from "../../api/api";
+import toast from 'react-hot-toast';
+import { useConfirm } from '../../components/ConfirmProvider';
+import { getErrorMessage } from '../../utils/errors';
+import { LoadingState, ErrorState } from '../../components/StateViews';
 import { formatDate } from "../../utils/formatDate";
+import useDebounce from "../../hooks/useDebounce";
 import "./AdminPages.css";
 
+const PAGE_SIZE = 10;
+
 const Members = () => {
+  const confirm = useConfirm();
   const [members, setMembers] = useState([]);
   const [trainers, setTrainers] = useState([]);
   const [classes, setClasses] = useState([]);
   const [plans, setPlans] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); // first load only
+  const [fetching, setFetching] = useState(false); // later reloads (search/page)
+  const [loadError, setLoadError] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [detailsMember, setDetailsMember] = useState(null);
+  const requestId = useRef(0); // lets us ignore out-of-date responses
+  const debouncedSearch = useDebounce(search, 400); // wait until the user stops typing
   const [showModal, setShowModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [assignType, setAssignType] = useState(""); // 'trainer', 'class', 'plan'
@@ -31,22 +48,52 @@ const Members = () => {
     duration: 1,
   });
 
+  const totalPages = Math.max(Math.ceil(totalCount / PAGE_SIZE), 1);
+
+  // dropdown data: loaded once
   useEffect(() => {
-    fetchMembers();
     fetchTrainers();
     fetchClasses();
     fetchPlans();
   }, []);
 
+  // a new search or filter always starts again from page 1
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, statusFilter]);
+
+  // the member list: reloaded whenever search / filter / page change
+  useEffect(() => {
+    fetchMembers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, statusFilter, page]);
+
   const fetchMembers = async () => {
+    const thisRequest = ++requestId.current;
+    setFetching(true);
+    setLoadError("");
     try {
-      const { data } = await api.get("/users");
+      const { data, headers } = await api.get("/users", {
+        params: {
+          search: debouncedSearch || undefined,
+          status: statusFilter || undefined,
+          page,
+          limit: PAGE_SIZE,
+        },
+      });
+      if (thisRequest !== requestId.current) return; // a newer request is in flight
       setMembers(data);
+      setTotalCount(Number(headers["x-total-count"] || data.length));
+      // we deleted the last row of the last page: step back one page
+      if (data.length === 0 && page > 1) setPage(page - 1);
     } catch (error) {
-      console.error("Error fetching members:", error);
-      alert("Failed to fetch members");
+      if (thisRequest !== requestId.current) return;
+      setLoadError(getErrorMessage(error, "Could not load members."));
     } finally {
-      setLoading(false);
+      if (thisRequest === requestId.current) {
+        setLoading(false);
+        setFetching(false);
+      }
     }
   };
 
@@ -55,7 +102,7 @@ const Members = () => {
       const { data } = await api.get("/trainers");
       setTrainers(data);
     } catch (error) {
-      console.error("Error fetching trainers:", error);
+      toast.error(getErrorMessage(error, 'Could not load trainers.'), { id: 'load-error' });
     }
   };
 
@@ -64,7 +111,7 @@ const Members = () => {
       const { data } = await api.get("/classes");
       setClasses(data);
     } catch (error) {
-      console.error("Error fetching classes:", error);
+      toast.error(getErrorMessage(error, 'Could not load classes.'), { id: 'load-error' });
     }
   };
 
@@ -73,7 +120,7 @@ const Members = () => {
       const { data } = await api.get("/plans");
       setPlans(data);
     } catch (error) {
-      console.error("Error fetching plans:", error);
+      toast.error(getErrorMessage(error, 'Could not load plans.'), { id: 'load-error' });
     }
   };
 
@@ -96,16 +143,15 @@ const Members = () => {
     try {
       if (editingMember) {
         await api.put(`/users/${editingMember._id}`, formData);
-        alert("Member updated successfully");
+        toast.success('Member updated successfully');
       } else {
         await api.post("/users", formData);
-        alert("Member created successfully");
+        toast.success('Member created successfully');
       }
       fetchMembers();
       closeModal();
     } catch (error) {
-      console.error("Error saving member:", error);
-      alert(error.response?.data?.message || "Failed to save member");
+      toast.error(getErrorMessage(error, 'Failed to save member'));
     }
   };
 
@@ -116,37 +162,57 @@ const Members = () => {
         await api.post(`/users/${selectedMember._id}/assign-trainer`, {
           trainerId: assignData.trainerId,
         });
-        alert("Trainer assigned successfully");
+        toast.success('Trainer assigned successfully');
       } else if (assignType === "class") {
         await api.post(`/users/${selectedMember._id}/assign-class`, {
           classId: assignData.classId,
         });
-        alert("Class assigned successfully");
+        toast.success('Class assigned successfully');
       } else if (assignType === "plan") {
         await api.post(`/users/${selectedMember._id}/assign-plan`, {
           planId: assignData.planId,
           duration: parseInt(assignData.duration),
         });
-        alert("Plan assigned successfully");
+        toast.success('Plan assigned successfully');
       }
       fetchMembers();
       closeAssignModal();
     } catch (error) {
-      console.error("Error assigning:", error);
-      alert(error.response?.data?.message || "Failed to assign");
+      toast.error(getErrorMessage(error, 'Failed to assign'));
+    }
+  };
+
+  const handleCancelPlan = async (member) => {
+    const ok = await confirm({
+      title: "Cancel this member's plan?",
+      message: `${member.name} will lose their active plan and the slot is released.`,
+      confirmText: "Cancel plan",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.post(`/users/${member._id}/cancel-plan`);
+      toast.success("Plan cancelled");
+      fetchMembers();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Failed to cancel plan"));
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("Are you sure you want to delete this member?")) {
-      try {
-        await api.delete(`/users/${id}`);
-        alert("Member deleted successfully");
-        fetchMembers();
-      } catch (error) {
-        console.error("Error deleting member:", error);
-        alert("Failed to delete member");
-      }
+    const ok = await confirm({
+      title: 'Delete member?',
+      message: 'This also removes their enrolments, trainer link and attendance records. It cannot be undone.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/users/${id}`);
+      toast.success('Member deleted successfully');
+      fetchMembers();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to delete member'));
     }
   };
 
@@ -202,21 +268,14 @@ const Members = () => {
     setAssignType("");
   };
 
-  const viewMemberDetails = (member) => {
-    alert(`
-Member Details:
-Name: ${member.name}
-Email: ${member.email}
-Phone: ${member.phone || "N/A"}
-Status: ${member.membershipStatus}
-Assigned Trainer: ${member.assignedTrainer?.name || "None"}
-Assigned Classes: ${member.assignedClasses?.length || 0}
-Purchased Plans: ${member.purchasedPlans?.length || 0}
-    `);
-  };
+  
 
   if (loading) {
-    return <div className="loading-container">Loading members...</div>;
+    return <LoadingState text="Loading members..." />;
+  }
+
+  if (loadError && members.length === 0 && !debouncedSearch && !statusFilter) {
+    return <ErrorState message={loadError} onRetry={fetchMembers} />;
   }
 
   return (
@@ -228,7 +287,29 @@ Purchased Plans: ${member.purchasedPlans?.length || 0}
         </button>
       </div>
 
-      <div className="table-container">
+      <div className="list-toolbar">
+        <input
+          type="search"
+          placeholder="Search by name, email or phone..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search members"
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter by status"
+        >
+          <option value="">All statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="expired">Expired</option>
+        </select>
+      </div>
+
+      {loadError && <div className="error-message" role="alert">{loadError}</div>}
+
+      <div className="table-container" style={{ opacity: fetching ? 0.6 : 1 }}>
         <table className="data-table">
           <thead>
             <tr>
@@ -262,6 +343,13 @@ Purchased Plans: ${member.purchasedPlans?.length || 0}
                   <td>
                     <div className="action-buttons">
                       <button
+                        className="btn-assign"
+                        onClick={() => setDetailsMember(member)}
+                        title="View details"
+                      >
+                        📄
+                      </button>
+                      <button
                         className="btn-edit"
                         onClick={() => openModal(member)}
                       >
@@ -288,6 +376,15 @@ Purchased Plans: ${member.purchasedPlans?.length || 0}
                       >
                         💳
                       </button>
+                      {member.assignedPlan && (
+                        <button
+                          className="btn-assign"
+                          onClick={() => handleCancelPlan(member)}
+                          title="Cancel active plan"
+                        >
+                          ⛔
+                        </button>
+                      )}
                       <button
                         className="btn-delete"
                         onClick={() => handleDelete(member._id)}
@@ -302,6 +399,20 @@ Purchased Plans: ${member.purchasedPlans?.length || 0}
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="pagination">
+          <button onClick={() => setPage(page - 1)} disabled={page <= 1 || fetching}>
+            ← Previous
+          </button>
+          <span>
+            Page {page} of {totalPages} ({totalCount} members)
+          </span>
+          <button onClick={() => setPage(page + 1)} disabled={page >= totalPages || fetching}>
+            Next →
+          </button>
+        </div>
+      )}
 
       {/* Edit/Create Member Modal */}
       {showModal && (
@@ -477,7 +588,7 @@ Purchased Plans: ${member.purchasedPlans?.length || 0}
                     required
                   >
                     <option value="">Choose a class...</option>
-                    {classes.map((cls) => (
+                    {classes.filter((c) => c.status === "active").map((cls) => (
                       <option key={cls._id} value={cls._id}>
                         {cls.name} - {cls.schedule?.day}{" "}
                         {cls.schedule?.startTime}
@@ -535,6 +646,51 @@ Purchased Plans: ${member.purchasedPlans?.length || 0}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {detailsMember && (
+        <div className="modal-overlay" onClick={() => setDetailsMember(null)}>
+          <div className="modal-content small-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Member details</h2>
+              <button className="modal-close" onClick={() => setDetailsMember(null)} aria-label="Close">
+                &times;
+              </button>
+            </div>
+            <dl className="detail-list">
+              <dt>Name</dt>
+              <dd>{detailsMember.name}</dd>
+              <dt>Email</dt>
+              <dd>{detailsMember.email}</dd>
+              <dt>Phone</dt>
+              <dd>{detailsMember.phone || "N/A"}</dd>
+              <dt>Status</dt>
+              <dd>
+                <span className={`status-badge ${detailsMember.membershipStatus}`}>
+                  {detailsMember.membershipStatus}
+                </span>
+              </dd>
+              <dt>Joined</dt>
+              <dd>{formatDate(detailsMember.joinDate)}</dd>
+              <dt>Current plan</dt>
+              <dd>
+                {detailsMember.assignedPlan
+                  ? `${detailsMember.assignedPlan.name} (until ${formatDate(
+                      (detailsMember.purchasedPlans || []).find((p) => p.status === "active")?.expiryDate
+                    )})`
+                  : "None"}
+              </dd>
+              <dt>Trainer</dt>
+              <dd>{detailsMember.assignedTrainer?.name || "None"}</dd>
+              <dt>Classes</dt>
+              <dd>{detailsMember.assignedClasses?.length || 0}</dd>
+            </dl>
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setDetailsMember(null)}>
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

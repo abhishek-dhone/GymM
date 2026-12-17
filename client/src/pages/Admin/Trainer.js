@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/api';
+import toast from 'react-hot-toast';
+import { useConfirm } from '../../components/ConfirmProvider';
+import { getErrorMessage } from '../../utils/errors';
+import { LoadingState, ErrorState } from '../../components/StateViews';
 import './AdminPages.css';
 
 const Trainers = () => {
+  const confirm = useConfirm();
   const [trainers, setTrainers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingTrainer, setEditingTrainer] = useState(null);
   const [formData, setFormData] = useState({
@@ -16,7 +22,8 @@ const Trainers = () => {
     certifications: '',
     bio: '',
     availability: 'full-time',
-    salary: 0
+    salary: 0,
+    status: 'active'
   });
 
   useEffect(() => {
@@ -24,12 +31,14 @@ const Trainers = () => {
   }, []);
 
   const fetchTrainers = async () => {
+    setLoadError('');
     try {
       const { data } = await api.get('/trainers');
       setTrainers(data);
     } catch (error) {
-      console.error('Error fetching trainers:', error);
-      alert('Failed to fetch trainers');
+      setLoadError(getErrorMessage(error, 'Could not load data.'));
+      toast.error(getErrorMessage(error, 'Could not load trainers.'), { id: 'load-error' });
+      toast.error('Failed to fetch trainers');
     } finally {
       setLoading(false);
     }
@@ -52,29 +61,32 @@ const Trainers = () => {
 
       if (editingTrainer) {
         await api.put(`/trainers/${editingTrainer._id}`, dataToSend);
-        alert('Trainer updated successfully');
+        toast.success('Trainer updated successfully');
       } else {
         await api.post('/trainers', dataToSend);
-        alert('Trainer created successfully');
+        toast.success('Trainer created successfully');
       }
       fetchTrainers();
       closeModal();
     } catch (error) {
-      console.error('Error saving trainer:', error);
-      alert(error.response?.data?.message || 'Failed to save trainer');
+      toast.error(getErrorMessage(error, 'Failed to save trainer'));
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this trainer?')) {
-      try {
-        await api.delete(`/trainers/${id}`);
-        alert('Trainer deleted successfully');
-        fetchTrainers();
-      } catch (error) {
-        console.error('Error deleting trainer:', error);
-        alert('Failed to delete trainer');
-      }
+    const ok = await confirm({
+      title: 'Delete trainer?',
+      message: 'A trainer who still teaches classes cannot be deleted. Reassign or delete those classes first.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/trainers/${id}`);
+      toast.success('Trainer deleted successfully');
+      fetchTrainers();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to delete trainer'));
     }
   };
 
@@ -90,7 +102,8 @@ const Trainers = () => {
         certifications: trainer.certifications?.join(', ') || '',
         bio: trainer.bio || '',
         availability: trainer.availability,
-        salary: trainer.salary || 0
+        salary: trainer.salary || 0,
+        status: trainer.status || 'active'
       });
     } else {
       setEditingTrainer(null);
@@ -103,7 +116,8 @@ const Trainers = () => {
         certifications: '',
         bio: '',
         availability: 'full-time',
-        salary: 0
+        salary: 0,
+        status: 'active'
       });
     }
     setShowModal(true);
@@ -115,7 +129,19 @@ const Trainers = () => {
   };
 
   if (loading) {
-    return <div className="loading-container">Loading trainers...</div>;
+    return <LoadingState text="Loading trainers..." />;
+  }
+
+  if (loadError) {
+    return (
+      <ErrorState
+        message={loadError}
+        onRetry={() => {
+          setLoading(true);
+          fetchTrainers();
+        }}
+      />
+    );
   }
 
   return (
@@ -271,6 +297,15 @@ const Trainers = () => {
                     min="0"
                   />
                 </div>
+                {editingTrainer && (
+                  <div className="form-group">
+                    <label>Status</label>
+                    <select name="status" value={formData.status} onChange={handleChange}>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-group">

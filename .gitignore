@@ -1,5 +1,14 @@
-# .gitignore
+# dependencies and build output
 node_modules/
-.env
-dist/
 build/
+dist/
+
+# secrets: NEVER commit these
+.env
+.env.local
+.env.*.local
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db

@@ -10,7 +10,7 @@ const Home = () => {
         <div className="hero-content">
           <h1 className="hero-title">Transform Your Body, Transform Your Life</h1>
           <p className="hero-subtitle">
-            Join the best gym in town and achieve your fitness goals with expert trainers and state-of-the-art equipment.
+            Achieve your fitness goals with expert trainers, flexible classes and easy online membership management.
           </p>
           <div className="hero-buttons">
             <Link to="/register">
@@ -50,7 +50,7 @@ const Home = () => {
           <div className="feature-card">
             <div className="feature-icon">🏆</div>
             <h3>Results Driven</h3>
-            <p>Proven track record of helping members achieve their goals.</p>
+            <p>Track your plan, classes and attendance and stay on top of your goals.</p>
           </div>
           <div className="feature-card">
             <div className="feature-icon">💰</div>
@@ -63,7 +63,7 @@ const Home = () => {
       {/* CTA Section */}
       <section className="cta-section">
         <h2>Ready to Start Your Fitness Journey?</h2>
-        <p>Join thousands of members who have transformed their lives at GymFit.</p>
+        <p>Create your free account, pick a plan and book your first class today.</p>
         <Link to="/register">
           <button className="btn-cta">Join Now</button>
         </Link>

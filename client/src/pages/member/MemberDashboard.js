@@ -1,115 +1,115 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
 import api from "../../api/api";
+import { useConfirm } from "../../components/ConfirmProvider";
+import { LoadingState, ErrorState } from "../../components/StateViews";
+import { getErrorMessage } from "../../utils/errors";
 import { formatDate } from "../../utils/formatDate";
 import "./MemberDashboard.css";
 
 const MemberDashboard = () => {
+  const confirm = useConfirm();
   const [dashboardData, setDashboardData] = useState(null);
   const [plans, setPlans] = useState([]);
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState(null); // plan/class being bought right now (prevents double clicks)
 
-  useEffect(() => {
-    fetchDashboardData();
-    fetchAvailablePlans();
-    fetchAvailableClasses();
-  }, []);
-
-  // const fetchDashboardData = async () => {
-  //   try {
-  //     console.log('🔄 Fetching dashboard data...');
-  //     const { data } = await api.get('/member/dashboard');
-  //     console.log('✅ Dashboard Data Received:', data);
-  //     console.log('👤 User:', data?.user);
-  //     console.log('👨‍🏫 Assigned Trainer:', data?.user?.assignedTrainer);
-  //     console.log('📚 Assigned Classes:', data?.user?.assignedClasses);
-  //     console.log('💳 Assigned Plan:', data?.user?.assignedPlan);
-  //     console.log('📋 Purchased Plans:', data?.user?.purchasedPlans);
-  //     console.log('🎫 Purchased Classes:', data?.user?.purchasedClasses);
-  //     setDashboardData(data);
-  //   } catch (error) {
-  //     console.error('❌ Error fetching dashboard data:', error);
-  //     console.error('Error details:', error.response?.data);
-  //     alert('Failed to load dashboard. Please check console for details.');
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
-
-  const fetchDashboardData = async () => {
+  const fetchAll = useCallback(async () => {
+    setError("");
     try {
-      // Debug: Check if token exists
-      const token = localStorage.getItem("token");
-      console.log("🔑 Token exists:", !!token);
-      console.log("🔑 Token preview:", token?.substring(0, 20) + "...");
-
-      const { data } = await api.get("/member/dashboard");
-      console.log("✅ Dashboard Data Received:", data);
-      setDashboardData(data);
-    } catch (error) {
-      console.error("❌ Error fetching dashboard data:", error);
-      console.error("❌ Status Code:", error.response?.status);
-      console.error("❌ Error Message:", error.response?.data?.message);
-      console.error("❌ Full Response:", error.response?.data);
-
-      // If 403, likely auth issue
-      if (error.response?.status === 403) {
-        alert("Authentication failed. Please log in again.");
-        // Optionally redirect to login
-        // window.location.href = '/login';
-      }
+      // three independent requests, sent at the same time
+      const [dashboard, plansRes, classesRes] = await Promise.all([
+        api.get("/member/dashboard"),
+        api.get("/plans"),
+        api.get("/classes"),
+      ]);
+      setDashboardData(dashboard.data);
+      setPlans(plansRes.data);
+      setClasses(classesRes.data);
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not load your dashboard."));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchAvailablePlans = async () => {
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const user = dashboardData?.user;
+  const activePurchase = user?.purchasedPlans?.find((p) => p.status === "active");
+  const enrolledIds = new Set((user?.assignedClasses || []).map((c) => c._id));
+  const priceOf = (plan) => Math.round(plan.discountedPrice ?? plan.price);
+
+  const handlePurchasePlan = async (plan) => {
+    const ok = await confirm({
+      title: `Buy the ${plan.name} plan?`,
+      message: `₹${priceOf(plan)} for ${plan.duration} month(s). This is a demo, so no real payment is taken.`,
+      confirmText: "Buy plan",
+    });
+    if (!ok) return;
+    setBusyId(plan._id);
     try {
-      const { data } = await api.get("/plans");
-      setPlans(data);
-    } catch (error) {
-      console.error("Error fetching plans:", error);
+      await api.post("/member/purchase-plan", { planId: plan._id });
+      toast.success(`${plan.name} plan purchased!`);
+      await fetchAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to purchase plan"));
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const fetchAvailableClasses = async () => {
+  const handleEnrollClass = async (cls) => {
+    const ok = await confirm({
+      title: `Enroll in ${cls.name}?`,
+      message: `${cls.schedule?.day} at ${cls.schedule?.startTime}. Price: ₹${cls.price}.`,
+      confirmText: "Enroll",
+    });
+    if (!ok) return;
+    setBusyId(cls._id);
     try {
-      const { data } = await api.get("/classes");
-      setClasses(data);
-    } catch (error) {
-      console.error("Error fetching classes:", error);
+      await api.post("/member/purchase-class", { classId: cls._id });
+      toast.success(`Enrolled in ${cls.name}!`);
+      await fetchAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to enroll in class"));
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handlePurchasePlan = async (planId) => {
-    if (window.confirm("Are you sure you want to purchase this plan?")) {
-      try {
-        await api.post("/member/purchase-plan", { planId });
-        alert("Plan purchased successfully!");
-        fetchDashboardData();
-      } catch (error) {
-        console.error("Error purchasing plan:", error);
-        alert(error.response?.data?.message || "Failed to purchase plan");
-      }
-    }
-  };
-
-  const handleEnrollClass = async (classId) => {
-    if (window.confirm("Are you sure you want to enroll in this class?")) {
-      try {
-        await api.post("/member/purchase-class", { classId });
-        alert("Enrolled in class successfully!");
-        fetchDashboardData();
-      } catch (error) {
-        console.error("Error enrolling in class:", error);
-        alert(error.response?.data?.message || "Failed to enroll in class");
-      }
+  const handleCancelClass = async (cls) => {
+    const ok = await confirm({
+      title: `Cancel your enrolment in ${cls.name}?`,
+      message: "Your seat will be released for other members.",
+      confirmText: "Cancel enrolment",
+      cancelText: "Keep it",
+      danger: true,
+    });
+    if (!ok) return;
+    setBusyId(cls._id);
+    try {
+      await api.delete(`/member/classes/${cls._id}`);
+      toast.success("Enrolment cancelled");
+      await fetchAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to cancel enrolment"));
+    } finally {
+      setBusyId(null);
     }
   };
 
   if (loading) {
-    return <div className="loading-container">Loading dashboard...</div>;
+    return <LoadingState text="Loading your dashboard..." />;
+  }
+
+  if (error) {
+    return <ErrorState message={error} onRetry={fetchAll} />;
   }
 
   return (
@@ -142,7 +142,10 @@ const MemberDashboard = () => {
             <h3 style={{ textTransform: "capitalize" }}>
               {dashboardData?.user?.membershipStatus || "Inactive"}
             </h3>
-            <p>Membership Status</p>
+            <p>
+              Membership Status
+              {activePurchase && ` · ${dashboardData.stats.daysRemaining} days left`}
+            </p>
           </div>
         </div>
       </div>
@@ -253,7 +256,7 @@ const MemberDashboard = () => {
                 <div className="plan-details">
                   <span>📅 Purchased: {formatDate(purchase.purchaseDate)}</span>
                   <span>📅 Expires: {formatDate(purchase.expiryDate)}</span>
-                  <span>💰 Price: ₹{purchase.plan?.price || "N/A"}</span>
+                  <span>💰 Paid: ₹{purchase.pricePaid ?? purchase.plan?.price ?? "N/A"}</span>
                 </div>
               </div>
             ))}
@@ -286,6 +289,14 @@ const MemberDashboard = () => {
                   <span>⏱️ Duration: {cls.duration} minutes</span>
                   <span>📊 Level: {cls.difficulty || "All levels"}</span>
                 </div>
+                <button
+                  className="btn-enroll"
+                  style={{ background: "#e74c3c", marginTop: "12px" }}
+                  onClick={() => handleCancelClass(cls)}
+                  disabled={busyId === cls._id}
+                >
+                  Cancel enrolment
+                </button>
               </div>
             ))}
           </div>
@@ -318,7 +329,7 @@ const MemberDashboard = () => {
       <div className="section-card">
         <h2>🛒 Available Plans to Purchase</h2>
         <div className="available-plans">
-          {plans.slice(0, 3).map((plan) => (
+          {plans.map((plan) => (
             <div key={plan._id} className="available-plan-card">
               {plan.discount > 0 && (
                 <div className="discount-badge">{plan.discount}% OFF</div>
@@ -328,22 +339,26 @@ const MemberDashboard = () => {
                 {plan.discount > 0 && (
                   <span className="original-price">₹{plan.price}</span>
                 )}
-                <span className="current-price">
-                  ₹
-                  {plan.discount > 0
-                    ? (plan.price - (plan.price * plan.discount) / 100).toFixed(
-                        0
-                      )
-                    : plan.price}
-                </span>
+                <span className="current-price">₹{priceOf(plan)}</span>
                 <span className="duration-text">/{plan.duration} month(s)</span>
               </div>
               <p>{plan.description}</p>
               <button
                 className="btn-purchase"
-                onClick={() => handlePurchasePlan(plan._id)}
+                onClick={() => handlePurchasePlan(plan)}
+                disabled={
+                  busyId === plan._id ||
+                  Boolean(activePurchase) ||
+                  plan.currentMembers >= plan.maxMembers
+                }
               >
-                Purchase Plan
+                {plan.currentMembers >= plan.maxMembers
+                  ? "Sold out"
+                  : activePurchase
+                  ? "You have an active plan"
+                  : busyId === plan._id
+                  ? "Processing..."
+                  : "Purchase Plan"}
               </button>
             </div>
           ))}
@@ -357,7 +372,7 @@ const MemberDashboard = () => {
       <div className="section-card">
         <h2>🎯 Available Classes to Enroll</h2>
         <div className="available-classes">
-          {classes.slice(0, 3).map((cls) => (
+          {classes.map((cls) => (
             <div key={cls._id} className="available-class-card">
               <div className="class-category-badge">
                 {cls.category || "General"}
@@ -370,16 +385,24 @@ const MemberDashboard = () => {
                   📅 {cls.schedule?.day} {cls.schedule?.startTime}
                 </span>
                 <span>
-                  👥 {cls.enrolledMembers?.length || 0}/{cls.capacity}
+                  👥 {cls.availableSlots ?? Math.max(cls.capacity - (cls.enrolledMembers?.length || 0), 0)} seats left
                 </span>
               </div>
               <button
                 className="btn-enroll"
-                onClick={() => handleEnrollClass(cls._id)}
-                disabled={cls.enrolledMembers?.length >= cls.capacity}
+                onClick={() => handleEnrollClass(cls)}
+                disabled={
+                  busyId === cls._id ||
+                  enrolledIds.has(cls._id) ||
+                  (cls.availableSlots ?? 1) <= 0
+                }
               >
-                {cls.enrolledMembers?.length >= cls.capacity
+                {enrolledIds.has(cls._id)
+                  ? "✓ Enrolled"
+                  : (cls.availableSlots ?? 1) <= 0
                   ? "Class Full"
+                  : busyId === cls._id
+                  ? "Processing..."
                   : "Enroll Now"}
               </button>
             </div>

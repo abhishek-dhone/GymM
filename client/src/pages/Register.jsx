@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getErrorMessage } from '../utils/errors';
 import './Register.css';
 
 const Register = () => {
@@ -17,8 +18,13 @@ const Register = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { register } = useAuth();
+  const { register, isAuthenticated, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+
+  // Already logged in? Go to the right dashboard instead of showing the form.
+  if (!authLoading && isAuthenticated && !loading) {
+    return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/member/dashboard'} replace />;
+  }
 
   const handleChange = (e) => {
     setFormData({
@@ -38,8 +44,8 @@ const Register = () => {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters long');
       return;
     }
 
@@ -48,10 +54,9 @@ const Register = () => {
     try {
       const { confirmPassword, ...userData } = formData;
       await register(userData);
-      navigate('/member/dashboard');
+      navigate('/member/dashboard', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
-    } finally {
+      setError(getErrorMessage(err, 'Registration failed. Please try again.'));
       setLoading(false);
     }
   };
@@ -63,7 +68,11 @@ const Register = () => {
           <h1>Join GymFit</h1>
           <p className="register-subtitle">Start your fitness journey today!</p>
 
-          {error && <div className="error-message">{error}</div>}
+          {error && (
+            <div className="error-message" role="alert">
+              {error}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="register-form">
             <div className="form-row">
@@ -98,9 +107,11 @@ const Register = () => {
                 <input
                   type="password"
                   name="password"
-                  placeholder="Create a password"
+                  placeholder="At least 8 characters"
                   value={formData.password}
                   onChange={handleChange}
+                  autoComplete="new-password"
+                  minLength={8}
                   required
                 />
               </div>
@@ -113,6 +124,7 @@ const Register = () => {
                   placeholder="Confirm your password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
+                  autoComplete="new-password"
                   required
                 />
               </div>

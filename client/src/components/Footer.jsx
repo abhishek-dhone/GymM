@@ -1,84 +1,57 @@
-// Footer.jsx
 import React from 'react';
+import { Link } from 'react-router-dom';
 import './Footer.css';
 
+// Only links to pages that really exist. (Before: 15 links pointed to "#".)
 const Footer = () => {
   const quickLinks = [
-    'About Us',
-    'Membership Plans',
-    'Class Schedule',
-    'Our Trainers',
-    'Gallery',
-    'Blog'
+    { label: 'Home', to: '/' },
+    { label: 'About Us', to: '/about' },
+    { label: 'Membership Plans', to: '/pricing' },
+    { label: 'Contact', to: '/contact' }
   ];
 
-  const supportLinks = [
-    'FAQs',
-    'Contact Us',
-    'Terms & Conditions',
-    'Privacy Policy',
-    'Refund Policy',
-    'Careers'
-  ];
-
-  const socialLinks = [
-    { icon: '📘', name: 'Facebook', url: '#' },
-    { icon: '📷', name: 'Instagram', url: '#' },
-    { icon: '🐦', name: 'Twitter', url: '#' },
-    { icon: '▶️', name: 'YouTube', url: '#' }
+  const accountLinks = [
+    { label: 'Login', to: '/login' },
+    { label: 'Register', to: '/register' }
   ];
 
   return (
     <footer className="footer">
       <div className="footer-content">
-        {/* About Column */}
         <div className="footer-column">
           <div className="footer-brand">
             <span className="footer-icon">🏋️</span>
-            <h3>FitZone Gym</h3>
+            <h3>GymFit</h3>
           </div>
           <p className="footer-description">
-            Transform your body, transform your life. Join thousands of members who have achieved their fitness goals with us.
+            Transform your body, transform your life. Book classes, manage your membership and
+            track your fitness journey in one place.
           </p>
-          <div className="social-links">
-            {socialLinks.map((social, index) => (
-              <a 
-                key={index} 
-                href={social.url} 
-                className="social-link"
-                aria-label={social.name}
-              >
-                {social.icon}
-              </a>
-            ))}
-          </div>
         </div>
 
-        {/* Quick Links Column */}
         <div className="footer-column">
           <h4 className="footer-heading">Quick Links</h4>
           <ul className="footer-links">
-            {quickLinks.map((link, index) => (
-              <li key={index}>
-                <a href="#">› {link}</a>
+            {quickLinks.map((link) => (
+              <li key={link.to}>
+                <Link to={link.to}>› {link.label}</Link>
               </li>
             ))}
           </ul>
         </div>
 
-        {/* Support Column */}
         <div className="footer-column">
-          <h4 className="footer-heading">Support</h4>
+          <h4 className="footer-heading">Account</h4>
           <ul className="footer-links">
-            {supportLinks.map((link, index) => (
-              <li key={index}>
-                <a href="#">› {link}</a>
+            {accountLinks.map((link) => (
+              <li key={link.to}>
+                <Link to={link.to}>› {link.label}</Link>
               </li>
             ))}
           </ul>
         </div>
 
-        {/* Contact Info Column */}
         <div className="footer-column">
           <h4 className="footer-heading">Contact Info</h4>
           <div className="contact-info">
@@ -95,7 +68,7 @@ const Footer = () => {
             </div>
             <div className="contact-item">
               <span className="contact-icon">✉️</span>
-              <p>info@fitzonegym.com</p>
+              <p>info@gymfit.com</p>
             </div>
             <div className="contact-item">
               <span className="contact-icon">🕐</span>
@@ -108,16 +81,10 @@ const Footer = () => {
         </div>
       </div>
 
-      {/* Bottom Bar */}
       <div className="footer-bottom">
         <p className="copyright">
-          © 2025 FitZone Gym. All rights reserved. Made with ❤️ by FitZone Team
+          © {new Date().getFullYear()} GymFit. A portfolio project: gym details are fictional.
         </p>
-        <div className="footer-bottom-links">
-          <a href="#">Privacy</a>
-          <a href="#">Terms</a>
-          <a href="#">Sitemap</a>
-        </div>
       </div>
     </footer>
   );

@@ -1,0 +1,15 @@
+{
+  "name": "gymm",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Gym Management System (MERN): one repo, two apps",
+  "scripts": {
+    "build": "npm --prefix client ci && npm --prefix client run build && npm --prefix server ci",
+    "start": "npm --prefix server start",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client start",
+    "test:client": "npm --prefix client run test:ci",
+    "smoke": "npm --prefix server run smoke"
+  },
+  "engines": { "node": ">=20 <25" }
+}

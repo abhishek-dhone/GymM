@@ -1,17 +1,16 @@
 const mongoose = require('mongoose');
+const env = require('./env');
 
+mongoose.set('strictQuery', true);
+
+// Throws on failure. server.js decides what to do (log + exit),
+// which also makes this function easy to reuse in scripts and tests.
 const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGO_URI, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
-
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
-  } catch (error) {
-    console.error('❌ MongoDB connection error:', error.message);
-    process.exit(1);
-  }
+  const conn = await mongoose.connect(env.mongoUri, {
+    serverSelectionTimeoutMS: 10000
+  });
+  console.log(`✅ MongoDB connected: ${conn.connection.host}`);
+  return conn;
 };
 
 module.exports = connectDB;

@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/api';
+import toast from 'react-hot-toast';
+import { useConfirm } from '../../components/ConfirmProvider';
+import { getErrorMessage } from '../../utils/errors';
+import { LoadingState, ErrorState } from '../../components/StateViews';
 import './AdminPages.css';
 
 const Plans = () => {
+  const confirm = useConfirm();
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
   const [formData, setFormData] = useState({
@@ -16,7 +22,8 @@ const Plans = () => {
     membershipType: 'basic',
     discount: 0,
     benefits: '',
-    maxMembers: 100
+    maxMembers: 100,
+    status: 'active'
   });
 
   useEffect(() => {
@@ -24,11 +31,13 @@ const Plans = () => {
   }, []);
 
   const fetchPlans = async () => {
+    setLoadError('');
     try {
       const { data } = await api.get('/plans/admin/all');
       setPlans(data);
     } catch (error) {
-      console.error('Error fetching plans:', error);
+      setLoadError(getErrorMessage(error, 'Could not load data.'));
+      toast.error(getErrorMessage(error, 'Could not load plans.'), { id: 'load-error' });
     } finally {
       setLoading(false);
     }
@@ -52,29 +61,32 @@ const Plans = () => {
 
       if (editingPlan) {
         await api.put(`/plans/${editingPlan._id}`, dataToSend);
-        alert('Plan updated successfully');
+        toast.success('Plan updated successfully');
       } else {
         await api.post('/plans', dataToSend);
-        alert('Plan created successfully');
+        toast.success('Plan created successfully');
       }
       fetchPlans();
       closeModal();
     } catch (error) {
-      console.error('Error saving plan:', error);
-      alert(error.response?.data?.message || 'Failed to save plan');
+      toast.error(getErrorMessage(error, 'Failed to save plan'));
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this plan?')) {
-      try {
-        await api.delete(`/plans/${id}`);
-        alert('Plan deleted successfully');
-        fetchPlans();
-      } catch (error) {
-        console.error('Error deleting plan:', error);
-        alert('Failed to delete plan');
-      }
+    const ok = await confirm({
+      title: 'Delete plan?',
+      message: 'Plans that members have already bought cannot be deleted. Set them to inactive instead.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/plans/${id}`);
+      toast.success('Plan deleted successfully');
+      fetchPlans();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to delete plan'));
     }
   };
 
@@ -90,7 +102,8 @@ const Plans = () => {
         membershipType: plan.membershipType,
         discount: plan.discount,
         benefits: plan.benefits?.join('\n') || '',
-        maxMembers: plan.maxMembers
+        maxMembers: plan.maxMembers,
+        status: plan.status || 'active'
       });
     } else {
       setEditingPlan(null);
@@ -103,7 +116,8 @@ const Plans = () => {
         membershipType: 'basic',
         discount: 0,
         benefits: '',
-        maxMembers: 100
+        maxMembers: 100,
+        status: 'active'
       });
     }
     setShowModal(true);
@@ -115,7 +129,19 @@ const Plans = () => {
   };
 
   if (loading) {
-    return <div className="loading-container">Loading plans...</div>;
+    return <LoadingState text="Loading plans..." />;
+  }
+
+  if (loadError) {
+    return (
+      <ErrorState
+        message={loadError}
+        onRetry={() => {
+          setLoading(true);
+          fetchPlans();
+        }}
+      />
+    );
   }
 
   return (
@@ -263,6 +289,15 @@ const Plans = () => {
                     min="1"
                   />
                 </div>
+                {editingPlan && (
+                  <div className="form-group">
+                    <label>Status</label>
+                    <select name="status" value={formData.status} onChange={handleChange}>
+                      <option value="active">Active (visible to customers)</option>
+                      <option value="inactive">Inactive (hidden)</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-group">

@@ -1,13 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/api';
-import { formatDate, formatDateInput } from '../../utils/formatDate';
+import toast from 'react-hot-toast';
+import { useConfirm } from '../../components/ConfirmProvider';
+import { getErrorMessage } from '../../utils/errors';
+import { LoadingState, ErrorState } from '../../components/StateViews';
+import { formatDate, formatDateInput, formatDateKey } from '../../utils/formatDate';
 import './AdminPages.css';
 
 const Attendance = () => {
+  const confirm = useConfirm();
   const [attendance, setAttendance] = useState([]);
   const [members, setMembers] = useState([]);
   const [trainers, setTrainers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [filterDate, setFilterDate] = useState(formatDateInput(new Date()));
   const [formData, setFormData] = useState({
@@ -24,14 +30,17 @@ const Attendance = () => {
     fetchAttendance();
     fetchMembers();
     fetchTrainers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchAttendance = async (date = filterDate) => {
+    setLoadError('');
     try {
       const { data } = await api.get(`/attendance?date=${date}`);
       setAttendance(data);
     } catch (error) {
-      console.error('Error fetching attendance:', error);
+      setLoadError(getErrorMessage(error, 'Could not load data.'));
+      toast.error(getErrorMessage(error, 'Could not load attendance.'), { id: 'load-error' });
     } finally {
       setLoading(false);
     }
@@ -42,7 +51,7 @@ const Attendance = () => {
       const { data } = await api.get('/users');
       setMembers(data);
     } catch (error) {
-      console.error('Error fetching members:', error);
+      toast.error(getErrorMessage(error, 'Could not load members.'), { id: 'load-error' });
     }
   };
 
@@ -51,15 +60,17 @@ const Attendance = () => {
       const { data } = await api.get('/trainers');
       setTrainers(data);
     } catch (error) {
-      console.error('Error fetching trainers:', error);
+      toast.error(getErrorMessage(error, 'Could not load trainers.'), { id: 'load-error' });
     }
   };
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'userType' ? { user: '' } : {})
+    }));
   };
 
   const handleFilterChange = (e) => {
@@ -70,26 +81,33 @@ const Attendance = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/attendance', formData);
-      alert('Attendance marked successfully');
+      await api.post('/attendance', {
+        ...formData,
+        checkOutTime: formData.checkOutTime || undefined,
+        notes: formData.notes || undefined
+      });
+      toast.success('Attendance marked successfully');
       fetchAttendance();
       closeModal();
     } catch (error) {
-      console.error('Error marking attendance:', error);
-      alert(error.response?.data?.message || 'Failed to mark attendance');
+      toast.error(getErrorMessage(error, 'Failed to mark attendance'));
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this attendance record?')) {
-      try {
-        await api.delete(`/attendance/${id}`);
-        alert('Attendance deleted successfully');
-        fetchAttendance();
-      } catch (error) {
-        console.error('Error deleting attendance:', error);
-        alert('Failed to delete attendance');
-      }
+    const ok = await confirm({
+      title: 'Delete attendance record?',
+      message: 'This cannot be undone.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/attendance/${id}`);
+      toast.success('Attendance record deleted successfully');
+      fetchAttendance();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to delete attendance record'));
     }
   };
 
@@ -111,7 +129,19 @@ const Attendance = () => {
   };
 
   if (loading) {
-    return <div className="loading-container">Loading attendance...</div>;
+    return <LoadingState text="Loading attendance..." />;
+  }
+
+  if (loadError) {
+    return (
+      <ErrorState
+        message={loadError}
+        onRetry={() => {
+          setLoading(true);
+          fetchAttendance();
+        }}
+      />
+    );
   }
 
   return (
@@ -159,7 +189,7 @@ const Attendance = () => {
                 <tr key={record._id}>
                   <td>{record.user?.name || 'N/A'}</td>
                   <td style={{ textTransform: 'capitalize' }}>{record.userType}</td>
-                  <td>{formatDate(record.date)}</td>
+                  <td>{record.dateKey ? formatDateKey(record.dateKey) : formatDate(record.date)}</td>
                   <td>{record.checkInTime}</td>
                   <td>{record.checkOutTime || 'N/A'}</td>
                   <td>

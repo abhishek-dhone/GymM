@@ -8,8 +8,9 @@ const Navbar = () => {
   const navigate = useNavigate();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    setIsMenuOpen(false);
+    await logout();
     navigate('/');
   };
 
@@ -20,11 +21,19 @@ const Navbar = () => {
   return (
     <nav className="navbar">
       <div className="navbar-container">
-        <Link to="/" className="navbar-logo">
+        <Link to="/" className="navbar-logo" onClick={() => setIsMenuOpen(false)}>
           💪 GymFit
         </Link>
 
-        <div className="menu-icon" onClick={toggleMenu}>
+        <div
+          className="menu-icon"
+          onClick={toggleMenu}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && toggleMenu()}
+          role="button"
+          tabIndex={0}
+          aria-label="Toggle navigation menu"
+          aria-expanded={isMenuOpen}
+        >
           <span className={isMenuOpen ? 'menu-icon-line open' : 'menu-icon-line'}></span>
           <span className={isMenuOpen ? 'menu-icon-line open' : 'menu-icon-line'}></span>
           <span className={isMenuOpen ? 'menu-icon-line open' : 'menu-icon-line'}></span>

@@ -1,11 +1,17 @@
 import React, { useState, useEffect } from "react";
 import api from "../../api/api";
+import toast from 'react-hot-toast';
+import { useConfirm } from '../../components/ConfirmProvider';
+import { getErrorMessage } from '../../utils/errors';
+import { LoadingState, ErrorState } from '../../components/StateViews';
 import "./AdminPages.css";
 
 const Classes = () => {
+  const confirm = useConfirm();
   const [classes, setClasses] = useState([]);
   const [trainers, setTrainers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
   const [formData, setFormData] = useState({
@@ -20,6 +26,7 @@ const Classes = () => {
     difficulty: "beginner",
     price: 0,
     category: "other",
+    status: "active",
   });
 
   useEffect(() => {
@@ -28,11 +35,13 @@ const Classes = () => {
   }, []);
 
   const fetchClasses = async () => {
+    setLoadError('');
     try {
       const { data } = await api.get("/classes");
       setClasses(data);
     } catch (error) {
-      console.error("Error fetching classes:", error);
+      setLoadError(getErrorMessage(error, 'Could not load data.'));
+      toast.error(getErrorMessage(error, 'Could not load classes.'), { id: 'load-error' });
     } finally {
       setLoading(false);
     }
@@ -43,7 +52,7 @@ const Classes = () => {
       const { data } = await api.get("/trainers");
       setTrainers(data);
     } catch (error) {
-      console.error("Error fetching trainers:", error);
+      toast.error(getErrorMessage(error, 'Could not load trainers.'), { id: 'load-error' });
     }
   };
 
@@ -68,29 +77,32 @@ const Classes = () => {
 
       if (editingClass) {
         await api.put(`/classes/${editingClass._id}`, dataToSend);
-        alert("Class updated successfully");
+        toast.success('Class updated successfully');
       } else {
         await api.post("/classes", dataToSend);
-        alert("Class created successfully");
+        toast.success('Class created successfully');
       }
       fetchClasses();
       closeModal();
     } catch (error) {
-      console.error("Error saving class:", error);
-      alert(error.response?.data?.message || "Failed to save class");
+      toast.error(getErrorMessage(error, 'Failed to save class'));
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("Are you sure you want to delete this class?")) {
-      try {
-        await api.delete(`/classes/${id}`);
-        alert("Class deleted successfully");
-        fetchClasses();
-      } catch (error) {
-        console.error("Error deleting class:", error);
-        alert("Failed to delete class");
-      }
+    const ok = await confirm({
+      title: 'Delete class?',
+      message: 'Classes with enrolled members cannot be deleted. Set the status to cancelled instead.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/classes/${id}`);
+      toast.success('Class deleted successfully');
+      fetchClasses();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to delete class'));
     }
   };
 
@@ -109,6 +121,7 @@ const Classes = () => {
         difficulty: gymClass.difficulty,
         price: gymClass.price,
         category: gymClass.category,
+        status: gymClass.status || "active",
       });
     } else {
       setEditingClass(null);
@@ -124,6 +137,7 @@ const Classes = () => {
         difficulty: "beginner",
         price: 0,
         category: "other",
+        status: "active",
       });
     }
     setShowModal(true);
@@ -135,7 +149,19 @@ const Classes = () => {
   };
 
   if (loading) {
-    return <div className="loading-container">Loading classes...</div>;
+    return <LoadingState text="Loading classes..." />;
+  }
+
+  if (loadError) {
+    return (
+      <ErrorState
+        message={loadError}
+        onRetry={() => {
+          setLoading(true);
+          fetchClasses();
+        }}
+      />
+    );
   }
 
   return (
@@ -349,6 +375,16 @@ const Classes = () => {
                     <option value="other">Other</option>
                   </select>
                 </div>
+                {editingClass && (
+                  <div className="form-group">
+                    <label>Status</label>
+                    <select name="status" value={formData.status} onChange={handleChange}>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-group">

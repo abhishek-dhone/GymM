@@ -13,10 +13,9 @@ const About = () => {
         <div className="about-section">
           <h2>Our Story</h2>
           <p>
-            Founded in 2010, GymFit has been at the forefront of the fitness revolution in Pune. 
-            What started as a small community gym has grown into one of the most respected fitness 
-            centers in the region, serving thousands of members who have transformed their lives 
-            through dedication and expert guidance.
+            GymFit is a modern gym in Pune built around one idea: joining a gym, booking classes
+            and managing your membership should be simple. Our team of certified trainers
+            supports members of every fitness level.
           </p>
           <p>
             Our mission is simple: to provide a welcoming, motivating environment where everyone, 

@@ -351,3 +351,102 @@
     width: 100%;
   }
 }
+/* ---------- additions in Batch 2 ---------- */
+.status-badge.cancelled {
+  background-color: #e2e3e5;
+  color: #383d41;
+}
+
+.status-badge.unread {
+  background-color: #cce5ff;
+  color: #004085;
+}
+
+.status-badge.read {
+  background-color: #e2e3e5;
+  color: #383d41;
+}
+
+.list-toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.list-toolbar input,
+.list-toolbar select {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 2px solid #e0e0e0;
+  font-size: 1rem;
+  background: #fff;
+}
+
+.list-toolbar input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.pagination button {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 8px;
+  background: #667eea;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pagination button:disabled {
+  background: #c8cde0;
+  cursor: not-allowed;
+}
+
+.pagination span {
+  color: #5f6b7a;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 24px;
+  margin: 10px 0 20px;
+}
+
+.detail-list dt {
+  font-weight: 700;
+  color: #2c3e50;
+}
+
+.detail-list dd {
+  color: #5f6b7a;
+  margin: 0;
+}
+
+.message-body {
+  background: #f5f6fa;
+  border-radius: 8px;
+  padding: 14px;
+  white-space: pre-wrap;
+  color: #2c3e50;
+  margin-bottom: 16px;
+}
+
+.error-message {
+  background: #fdecea;
+  color: #c0392b;
+  border: 1px solid #f5c6cb;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}

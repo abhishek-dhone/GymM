@@ -1,0 +1,195 @@
+.pricing {
+  min-height: 100vh;
+}
+
+.pricing-hero {
+  background: linear-gradient(135deg, rgba(30, 60, 114, 0.9), rgba(42, 82, 152, 0.9)),
+              url('https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=1600') center/cover;
+  color: white;
+  text-align: center;
+  padding: 100px 20px;
+}
+
+.pricing-hero h1 {
+  font-size: 3.5rem;
+  margin-bottom: 20px;
+  font-weight: 800;
+}
+
+.pricing-hero p {
+  font-size: 1.5rem;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.pricing-content {
+  max-width: 1400px;
+  margin: 80px auto;
+  padding: 0 50px;
+}
+
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 40px;
+}
+
+.plan-card {
+  background: white;
+  padding: 40px 30px;
+  border-radius: 15px;
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+  transition: all 0.3s ease;
+  position: relative;
+  border: 3px solid transparent;
+}
+
+.plan-card:hover {
+  transform: translateY(-10px);
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+}
+
+.plan-card.premium {
+  border-color: #ffd700;
+  background: linear-gradient(135deg, #fff9e6 0%, #ffffff 100%);
+}
+
+.plan-card.vip {
+  border-color: #ff6b6b;
+  background: linear-gradient(135deg, #ffe6e6 0%, #ffffff 100%);
+}
+
+.discount-badge {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background-color: #ff6b6b;
+  color: white;
+  padding: 8px 15px;
+  border-radius: 20px;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.plan-card h3 {
+  font-size: 2rem;
+  color: #2c3e50;
+  margin-bottom: 20px;
+  text-align: center;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.plan-price {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.original-price {
+  text-decoration: line-through;
+  color: #999;
+  font-size: 1.2rem;
+  margin-right: 10px;
+}
+
+.current-price {
+  font-size: 3rem;
+  font-weight: 800;
+  color: #1e3c72;
+}
+
+.duration {
+  color: #7f8c8d;
+  font-size: 1.1rem;
+}
+
+.plan-description {
+  text-align: center;
+  color: #555;
+  margin-bottom: 30px;
+  line-height: 1.6;
+  min-height: 60px;
+}
+
+.plan-features,
+.plan-benefits {
+  margin-bottom: 25px;
+}
+
+.plan-features h4,
+.plan-benefits h4 {
+  font-size: 1.2rem;
+  color: #2c3e50;
+  margin-bottom: 15px;
+}
+
+.plan-features ul,
+.plan-benefits ul {
+  list-style: none;
+  padding: 0;
+}
+
+.plan-features li,
+.plan-benefits li {
+  padding: 10px 0;
+  color: #555;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.plan-features li:last-child,
+.plan-benefits li:last-child {
+  border-bottom: none;
+}
+
+.plan-btn {
+  width: 100%;
+  padding: 15px;
+  background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+  color: white;
+  border: none;
+  border-radius: 30px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 20px;
+}
+
+.plan-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 25px rgba(30, 60, 114, 0.3);
+}
+
+.no-plans {
+  text-align: center;
+  font-size: 1.2rem;
+  color: #7f8c8d;
+  grid-column: 1 / -1;
+  padding: 60px 20px;
+}
+
+.loading {
+  text-align: center;
+  font-size: 1.5rem;
+  padding: 100px 20px;
+  color: #7f8c8d;
+}
+
+@media screen and (max-width: 768px) {
+  .pricing-hero h1 {
+    font-size: 2.5rem;
+  }
+
+  .pricing-hero p {
+    font-size: 1.2rem;
+  }
+
+  .pricing-content {
+    padding: 60px 30px;
+  }
+
+  .plans-grid {
+    grid-template-columns: 1fr;
+  }
+}

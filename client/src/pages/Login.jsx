@@ -1,45 +1,50 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getErrorMessage } from '../utils/errors';
 import './Login.css';
 
-const Login = () => {
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-    role: 'member'
-  });
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+const homeFor = (role) => (role === 'admin' ? '/admin/dashboard' : '/member/dashboard');
 
-  const { login } = useAuth();
+const Login = () => {
+  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const { login, isAuthenticated, user, loading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Already logged in? No reason to see the login form.
+  if (!loading && isAuthenticated && !submitting) {
+    return <Navigate to={homeFor(user.role)} replace />;
+  }
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    setFormData({ ...formData, [e.target.name]: e.target.value });
     setError('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
+    setSubmitting(true);
 
     try {
-      const userData = await login(formData.email, formData.password, formData.role);
-      
-      if (userData.role === 'admin') {
-        navigate('/admin/dashboard');
-      } else {
-        navigate('/member/dashboard');
-      }
+      // The role comes from the ACCOUNT itself. The user no longer picks it.
+      const loggedIn = await login(formData.email.trim(), formData.password);
+
+      // If a protected page sent us here, go back to it (only if this role may open it)
+      const from = location.state && location.state.from && location.state.from.pathname;
+      const allowed =
+        from &&
+        ((loggedIn.role === 'admin' && from.startsWith('/admin')) ||
+          (loggedIn.role === 'member' && from.startsWith('/member')));
+
+      navigate(allowed ? from : homeFor(loggedIn.role), { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
-    } finally {
-      setLoading(false);
+      setError(getErrorMessage(err, 'Login failed. Please try again.'));
+      setSubmitting(false);
     }
   };
 
@@ -50,58 +55,43 @@ const Login = () => {
           <h1>Welcome Back!</h1>
           <p className="login-subtitle">Login to continue your fitness journey</p>
 
-          {error && <div className="error-message">{error}</div>}
+          {error && (
+            <div className="error-message" role="alert">
+              {error}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="login-form">
-            <div className="role-selector">
-              <label className={`role-option ${formData.role === 'admin' ? 'active' : ''}`}>
-                <input
-                  type="radio"
-                  name="role"
-                  value="admin"
-                  checked={formData.role === 'admin'}
-                  onChange={handleChange}
-                />
-                <span>Admin</span>
-              </label>
-              <label className={`role-option ${formData.role === 'member' ? 'active' : ''}`}>
-                <input
-                  type="radio"
-                  name="role"
-                  value="member"
-                  checked={formData.role === 'member'}
-                  onChange={handleChange}
-                />
-                <span>Member</span>
-              </label>
-            </div>
-
             <div className="form-group">
-              <label>Email Address</label>
+              <label htmlFor="login-email">Email Address</label>
               <input
+                id="login-email"
                 type="email"
                 name="email"
                 placeholder="Enter your email"
                 value={formData.email}
                 onChange={handleChange}
+                autoComplete="email"
                 required
               />
             </div>
 
             <div className="form-group">
-              <label>Password</label>
+              <label htmlFor="login-password">Password</label>
               <input
+                id="login-password"
                 type="password"
                 name="password"
                 placeholder="Enter your password"
                 value={formData.password}
                 onChange={handleChange}
+                autoComplete="current-password"
                 required
               />
             </div>
 
-            <button type="submit" className="login-btn" disabled={loading}>
-              {loading ? 'Logging in...' : 'Login'}
+            <button type="submit" className="login-btn" disabled={submitting}>
+              {submitting ? 'Logging in...' : 'Login'}
             </button>
           </form>
 

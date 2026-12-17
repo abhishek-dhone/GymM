@@ -1,128 +1,65 @@
-// const jwt = require('jsonwebtoken');
-// const User = require('../models/User');
-
-// // Protect routes - verify JWT token
-// const protect = async (req, res, next) => {
-//   let token;
-
-//   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-//     try {
-//       // Get token from header
-//       token = req.headers.authorization.split(' ')[1];
-
-//       // Verify token
-//       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-//       // Get user from token
-//       req.user = await User.findById(decoded.id).select('-password');
-
-//       if (!req.user) {
-//         return res.status(401).json({ message: 'User not found' });
-//       }
-
-//       next();
-//     } catch (error) {
-//       console.error('Token verification error:', error);
-//       return res.status(401).json({ message: 'Not authorized, token failed' });
-//     }
-//   }
-
-//   if (!token) {
-//     return res.status(401).json({ message: 'Not authorized, no token' });
-//   }
-// };
-
-// // Admin only middleware
-// const admin = (req, res, next) => {
-//   if (req.user && req.user.role === 'admin') {
-//     next();
-//   } else {
-//     res.status(403).json({ message: 'Access denied. Admin only.' });
-//   }
-// };
-
-// // Member only middleware
-// const member = (req, res, next) => {
-//   if (req.user && req.user.role === 'member') {
-//     next();
-//   } else {
-//     res.status(403).json({ message: 'Access denied. Members only.' });
-//   }
-// };
-
-// module.exports = { protect, admin, member };
-
 const jwt = require('jsonwebtoken');
+const env = require('../config/env');
 const User = require('../models/User');
+const AppError = require('../utils/AppError');
+const asyncHandler = require('../utils/asyncHandler');
 
-// Protect routes - verify JWT token
-const protect = async (req, res, next) => {
-  let token;
+const getBearerToken = (req) => {
+  const header = req.headers.authorization;
+  return header && header.startsWith('Bearer ') ? header.split(' ')[1] : null;
+};
 
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      // Get token from header
-      token = req.headers.authorization.split(' ')[1];
+// protect: user MUST be logged in. Reads the access token, loads the user into req.user.
+const protect = asyncHandler(async (req, res, next) => {
+  const token = getBearerToken(req);
+  if (!token) throw new AppError('Not authorized, no token', 401, 'NO_TOKEN');
 
-      // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-      // Get user from token
-      req.user = await User.findById(decoded.id).select('-password');
-
-      if (!req.user) {
-        return res.status(401).json({ message: 'User not found' });
-      }
-
-      console.log('✅ User authenticated:', req.user.email, 'Role:', req.user.role);
-      next();
-    } catch (error) {
-      console.error('❌ Token verification error:', error);
-      return res.status(401).json({ message: 'Not authorized, token failed' });
+  let decoded;
+  try {
+    decoded = jwt.verify(token, env.jwtSecret);
+  } catch (error) {
+    // the frontend looks at `code` to decide whether to try the refresh token
+    if (error.name === 'TokenExpiredError') {
+      throw new AppError('Access token expired', 401, 'TOKEN_EXPIRED');
     }
+    throw new AppError('Not authorized, invalid token', 401, 'INVALID_TOKEN');
   }
 
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token' });
+  const user = await User.findById(decoded.id);
+  if (!user) throw new AppError('The user for this token no longer exists', 401, 'USER_NOT_FOUND');
+
+  req.user = user;
+  next();
+});
+
+// optionalAuth: never fails. If a valid token is present req.user is set,
+// otherwise the request continues as a guest. Used on public endpoints that
+// show more detail to admins (e.g. GET /classes).
+const optionalAuth = asyncHandler(async (req, res, next) => {
+  const token = getBearerToken(req);
+  if (!token) return next();
+  try {
+    const decoded = jwt.verify(token, env.jwtSecret);
+    const user = await User.findById(decoded.id);
+    if (user) req.user = user;
+  } catch (error) {
+    // invalid/expired token on a public route: treat as guest
   }
+  next();
+});
+
+// authorize('admin') -> middleware that allows only these roles
+const authorize = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return next(new AppError(`Access denied. ${roles.join('/')} only.`, 403, 'FORBIDDEN'));
+  }
+  next();
 };
 
-// Admin only middleware
-const admin = (req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
-    next();
-  } else {
-    res.status(403).json({ message: 'Access denied. Admin only.' });
-  }
+module.exports = {
+  protect,
+  optionalAuth,
+  authorize,
+  admin: authorize('admin'),
+  member: authorize('member') // strict: admins no longer slip through member routes
 };
-
-// Member only middleware - UPDATED to allow admin access for testing
-const member = (req, res, next) => {
-  if (req.user && (req.user.role === 'member' || req.user.role === 'admin')) {
-    console.log('✅ Member access granted for:', req.user.role);
-    next();
-  } else {
-    console.log('❌ Member access denied for role:', req.user.role);
-    res.status(403).json({ message: 'Access denied. Members only.' });
-  }
-};
-
-// ALTERNATIVE: Strict member-only middleware (use this in production)
-const memberOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'member') {
-    next();
-  } else {
-    res.status(403).json({ message: 'Access denied. Members only.' });
-  }
-};
-
-// Trainer only middleware (if you need it later)
-const trainer = (req, res, next) => {
-  if (req.user && (req.user.role === 'trainer' || req.user.role === 'admin')) {
-    next();
-  } else {
-    res.status(403).json({ message: 'Access denied. Trainers only.' });
-  }
-};
-
-module.exports = { protect, admin, member, memberOnly, trainer };

@@ -1,123 +1,47 @@
-// const express = require('express');
-// const dotenv = require('dotenv');
-// const cors = require('cors');
-// const connectDB = require('./config/db');
+// Entry point: connect to the database, then start listening.
+const env = require('./config/env'); // loads .env first
 
-// // Load environment variables
-// dotenv.config();
+// Some networks block the DNS SRV lookup that "mongodb+srv://" needs
+// ("querySrv ECONNREFUSED"). Setting DNS_SERVERS=8.8.8.8,1.1.1.1 in .env fixes it.
+if (env.dnsServers) require('dns').setServers(env.dnsServers);
 
-// // Connect to MongoDB
-// connectDB();
-
-// const app = express();
-
-// // Middleware
-// app.use(cors());
-// app.use(express.json());
-// app.use(express.urlencoded({ extended: true }));
-
-// // Import routes
-// const authRoutes = require('./routes/authRoutes');
-// const userRoutes = require('./routes/userRoutes');
-// const trainerRoutes = require('./routes/trainerRoutes');
-// const classRoutes = require('./routes/classRoutes');
-// const planRoutes = require('./routes/planRoutes');
-// const attendanceRoutes = require('./routes/attendanceRoutes');
-// const memberRoutes = require('./routes/userRoutes');
-
-// // Mount routes
-// app.use('/api/auth', authRoutes);
-// app.use('/api/users', userRoutes);
-// app.use('/api/trainers', trainerRoutes);
-// app.use('/api/classes', classRoutes);
-// app.use('/api/plans', planRoutes);
-// app.use('/api/attendance', attendanceRoutes);
-// app.use('/api/member', memberRoutes);
-
-// // Basic route
-// app.get('/', (req, res) => {
-//   res.json({ message: 'Gym Management System API is running...' });
-// });
-
-// // Error handling middleware
-// app.use((err, req, res, next) => {
-//   console.error(err.stack);
-//   res.status(500).json({ 
-//     message: 'Something went wrong!', 
-//     error: process.env.NODE_ENV === 'development' ? err.message : {} 
-//   });
-// });
-
-// const PORT = process.env.PORT || 5000;
-
-// app.listen(PORT, () => {
-//   console.log(`Server is running on port ${PORT}`);
-//   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-// });
-
-const express = require('express');
-const dotenv = require('dotenv');
-const cors = require('cors');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
+const app = require('./app');
+const { startJobs } = require('./jobs/expireMemberships');
 
-// Load environment variables
-dotenv.config();
+const start = async () => {
+  try {
+    await connectDB();
+  } catch (error) {
+    console.error('❌ MongoDB connection error:', error.message);
+    process.exit(1);
+  }
 
-// Connect to MongoDB
-connectDB();
-
-const app = express();
-
-// Middleware
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-// Import routes
-const authRoutes = require('./routes/authRoutes');
-const userRoutes = require('./routes/userRoutes');
-const trainerRoutes = require('./routes/trainerRoutes');
-const classRoutes = require('./routes/classRoutes');
-const planRoutes = require('./routes/planRoutes');
-const attendanceRoutes = require('./routes/attendanceRoutes');
-const memberRoutes = require('./routes/memberRoutes'); // ✅ FIXED: Import correct file
-
-// Mount routes
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/trainers', trainerRoutes);
-app.use('/api/classes', classRoutes);
-app.use('/api/plans', planRoutes);
-app.use('/api/attendance', attendanceRoutes);
-app.use('/api/member', memberRoutes); // ✅ Now using correct memberRoutes
-
-// Basic route
-app.get('/', (req, res) => {
-  res.json({ message: 'Gym Management System API is running...' });
-});
-
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ 
-    message: 'Something went wrong!', 
-    error: process.env.NODE_ENV === 'development' ? err.message : {} 
+  const server = app.listen(env.port, () => {
+    console.log(`🚀 Server running on port ${env.port} (${env.nodeEnv})`);
+    console.log(`📍 API base: /api/v1   |   Health: /health`);
+    console.log(`🌐 Allowed frontend origin(s): ${env.clientUrls.join(', ')}`);
   });
+
+  startJobs();
+
+  // Graceful shutdown: finish in-flight requests, close the DB, then exit
+  const shutdown = (signal) => {
+    console.log(`\n${signal} received, shutting down...`);
+    server.close(async () => {
+      await mongoose.connection.close();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref(); // force-exit if something hangs
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+};
+
+process.on('unhandledRejection', (reason) => {
+  console.error('💥 Unhandled promise rejection:', reason);
+  process.exit(1);
 });
 
-const PORT = process.env.PORT || 5000;
-
-app.listen(PORT, () => {
-  console.log(`✅ Server is running on port ${PORT}`);
-  console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`\n📋 Available Routes:`);
-  console.log(`   - POST   /api/auth/register`);
-  console.log(`   - POST   /api/auth/login`);
-  console.log(`   - GET    /api/member/dashboard`);
-  console.log(`   - GET    /api/users (Admin)`);
-  console.log(`   - GET    /api/trainers`);
-  console.log(`   - GET    /api/classes`);
-  console.log(`   - GET    /api/plans`);
-  console.log(`   - POST   /api/member/purchase-plan`);
-  console.log(`   - POST   /api/member/purchase-class\n`);
-});
+start();

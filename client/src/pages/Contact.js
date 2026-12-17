@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
+import toast from 'react-hot-toast';
+import api from '../api/api';
+import { getErrorMessage } from '../utils/errors';
 import './Contact.css';
 
-const Contact = () => {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    subject: '',
-    message: ''
-  });
+const EMPTY_FORM = { name: '', email: '', phone: '', subject: '', message: '' };
 
+const Contact = () => {
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const handleChange = (e) => {
     setFormData({
@@ -19,21 +18,20 @@ const Contact = () => {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // Here you would typically send the data to your backend
-    console.log('Form submitted:', formData);
-    setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      setFormData({
-        name: '',
-        email: '',
-        phone: '',
-        subject: '',
-        message: ''
-      });
-    }, 3000);
+    setSending(true);
+    try {
+      // Saved in the database; the gym owner reads it on the admin "Messages" page.
+      await api.post('/contact', formData);
+      setSubmitted(true);
+      setFormData(EMPTY_FORM);
+      setTimeout(() => setSubmitted(false), 5000);
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not send your message. Please try again.'));
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -77,7 +75,7 @@ const Contact = () => {
         <div className="contact-form-container">
           <h2>Send Us a Message</h2>
           {submitted && (
-            <div className="success-message">
+            <div className="success-message" role="status">
               Thank you! Your message has been sent successfully.
             </div>
           )}
@@ -108,10 +106,9 @@ const Contact = () => {
               <input
                 type="tel"
                 name="phone"
-                placeholder="Your Phone"
+                placeholder="Your Phone (optional)"
                 value={formData.phone}
                 onChange={handleChange}
-                required
               />
             </div>
 
@@ -137,7 +134,9 @@ const Contact = () => {
               ></textarea>
             </div>
 
-            <button type="submit" className="submit-btn">Send Message</button>
+            <button type="submit" className="submit-btn" disabled={sending}>
+              {sending ? 'Sending...' : 'Send Message'}
+            </button>
           </form>
         </div>
       </section>
